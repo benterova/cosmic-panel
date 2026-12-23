@@ -48,11 +48,10 @@ impl TouchHandler for GlobalState {
         let touch = self.server_state.seats[seat_index].server.seat.get_touch().unwrap();
         self.server_state.seats[seat_index].client.last_touch_down = (serial, time);
 
-        self.client_state.touch_surfaces.insert(id, surface.clone());
-
         if let Some(ServerPointerFocus { surface, c_pos, s_pos, .. }) =
             self.space.touch_under((location.0 as i32, location.1 as i32), &seat_name, surface)
         {
+            self.client_state.touch_origins.insert(id, c_pos);
             touch.down(
                 self,
                 Some((surface, s_pos)),
@@ -77,6 +76,7 @@ impl TouchHandler for GlobalState {
         id: i32,
     ) {
         let (_, touch) = get_touch_handle(self, touch);
+        self.client_state.touch_origins.remove(&id);
 
         touch.up(
             self,
@@ -97,18 +97,14 @@ impl TouchHandler for GlobalState {
         id: i32,
         location: (f64, f64),
     ) {
-        let (seat_name, touch) = get_touch_handle(self, touch);
+        let (_, touch) = get_touch_handle(self, touch);
 
-        if let Some(surface) = self.client_state.touch_surfaces.get(&id)
-            && let Some(ServerPointerFocus { surface, c_pos, s_pos, .. }) = self.space.touch_under(
-                (location.0 as i32, location.1 as i32),
-                &seat_name,
-                surface.clone(),
-            )
-        {
+        // A finger belongs to the surface it was put down on, also when it leaves the panel.
+        // Without the motion outside, the applet sees a tap where the finger went away.
+        if let Some(c_pos) = self.client_state.touch_origins.get(&id).copied() {
             touch.motion(
                 self,
-                Some((surface, s_pos)),
+                None,
                 &touch::MotionEvent {
                     slot: Some(id as u32).into(),
                     location: c_pos.to_f64() + Point::from(location),
@@ -144,6 +140,7 @@ impl TouchHandler for GlobalState {
 
     fn cancel(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, touch: &WlTouch) {
         let (_, touch) = get_touch_handle(self, touch);
+        self.client_state.touch_origins.clear();
         touch.cancel(self);
     }
 }

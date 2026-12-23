@@ -47,7 +47,7 @@ use smithay::reexports::wayland_server::backend::{
 };
 use smithay::reexports::wayland_server::protocol::wl_output;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface as SmithayWlSurface;
-use smithay::utils::{Logical, Size};
+use smithay::utils::{Logical, Point, Size};
 use smithay::wayland::compositor::CompositorClientState;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -168,7 +168,8 @@ pub struct ClientState {
     pub(crate) multipool: Option<MultiPool<(WlSurface, usize)>>,
     pub(crate) last_key_pressed: Vec<(String, (u32, InputTime), wl_surface::WlSurface)>,
     pub(crate) outputs: Vec<(WlOutput, Output, GlobalId)>,
-    pub(crate) touch_surfaces: HashMap<i32, WlSurface>,
+    /// Position of the applet or popup below each finger, from when it was put down
+    pub(crate) touch_origins: HashMap<i32, Point<i32, Logical>>,
     pub(crate) blur_enabled: bool,
 
     pub delayed_surface_motion: HashMap<SmithayWlSurface, (PointerEvent, WlPointer, u128)>,
@@ -324,7 +325,7 @@ impl ClientState {
                     .ok(),
 
                 outputs: Default::default(),
-                touch_surfaces: HashMap::new(),
+                touch_origins: HashMap::new(),
                 registry_state,
                 multipool: None,
                 cursor_surface: None,
