@@ -138,19 +138,6 @@ fn main() -> Result<()> {
         Err(e) => error!("Error while watching cosmic theme: {:?}", e),
     };
 
-    event_loop
-        .handle()
-        .insert_source(
-            calloop::timer::Timer::from_duration(Duration::from_secs(1)),
-            |_, _, state: &mut GlobalState| {
-                tracing::trace!("Updating hidden applets");
-
-                state.space.update_hidden_applet_frame();
-                calloop::timer::TimeoutAction::ToDuration(Duration::from_secs(1))
-            },
-        )
-        .expect("failed to insert hidden applet frame timer");
-
     #[cfg(target_env = "gnu")]
     event_loop
         .handle()

@@ -587,6 +587,14 @@ impl SpaceContainer {
         }
     }
 
+    pub(crate) fn has_overflow(&self) -> bool {
+        self.space_list.iter().any(|s| s.has_overflow())
+    }
+
+    pub(crate) fn is_settled(&self) -> bool {
+        self.space_list.iter().all(|s| s.is_settled())
+    }
+
     pub fn update_hidden_applet_frame(&mut self) {
         for space in &mut self.space_list {
             space.update_hidden_applet_frame();

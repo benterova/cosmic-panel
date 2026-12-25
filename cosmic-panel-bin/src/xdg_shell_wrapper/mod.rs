@@ -3,7 +3,7 @@
 
 //! Provides the core functionality for cosmic-panel
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use sctk::shm::multi::MultiPool;
@@ -29,6 +29,16 @@ pub mod shared_state;
 pub mod space;
 /// utilities
 pub mod util;
+
+/// How long `dispatch` may sleep if no source wakes it. `hidden` means that no
+/// panel is animating or has a popup, `settled` that none has other work left.
+fn dispatch_ceiling(hidden: bool, settled: bool) -> Duration {
+    match (hidden, settled) {
+        (true, true) => Duration::from_secs(2),
+        (true, false) => Duration::from_millis(300),
+        (false, _) => Duration::from_millis(100),
+    }
+}
 
 /// run the cosmic panel xdg wrapper with the provided config
 pub fn run(
@@ -124,19 +134,30 @@ pub fn run(
     // Rendering is gated on `has_frame` (see `Space::render`), so the panel
     // emits at most one frame per callback and animates at the display's
     // presentation rate without needing to know the refresh rate.
+    let mut last_hidden_frame = Instant::now();
     loop {
         // The timeout is only a ceiling for time-based state that is polled in
         // `handle_events` rather than event-driven: the autohide
         // `hide_wait`/show-delay checks in `PanelSpace::handle_focus` and the
         // debounced iced updates. Everything latency-sensitive (input, frame
         // callbacks, applet requests) wakes `dispatch` through its own source.
-        let dispatch_timeout = if matches!(global_state.space.visibility(), Visibility::Hidden) {
-            Duration::from_millis(300)
-        } else {
-            Duration::from_millis(100)
-        };
+        // A settled panel has none of that state and sleeps much longer.
+        let dispatch_timeout = dispatch_ceiling(
+            matches!(global_state.space.visibility(), Visibility::Hidden),
+            global_state.space.is_settled(),
+        );
 
         event_loop.dispatch(dispatch_timeout, &mut global_state)?;
+
+        // Overflowed applets are not rendered, so they get a frame callback once
+        // a second. A panel with overflow is never settled, so no timer of its
+        // own is needed to wake the loop for this.
+        if last_hidden_frame.elapsed() >= Duration::from_secs(1)
+            && global_state.space.has_overflow()
+        {
+            last_hidden_frame = Instant::now();
+            global_state.space.update_hidden_applet_frame();
+        }
 
         // rendering
         {
@@ -167,5 +188,18 @@ pub fn run(
         // display's event source above
         s_dh.flush_clients()?;
         global_state.iter_count += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_idle_panel_sleeps_long() {
+        assert_eq!(dispatch_ceiling(true, true), Duration::from_secs(2));
+        assert_eq!(dispatch_ceiling(true, false), Duration::from_millis(300));
+        assert_eq!(dispatch_ceiling(false, true), Duration::from_millis(100));
+        assert_eq!(dispatch_ceiling(false, false), Duration::from_millis(100));
     }
 }

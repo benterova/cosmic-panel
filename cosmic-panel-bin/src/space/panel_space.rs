@@ -830,6 +830,25 @@ impl PanelSpace {
         *self.start_show_instant.borrow_mut() = None;
     }
 
+    /// Whether any applet of this panel sits in an overflow popup.
+    pub(crate) fn has_overflow(&self) -> bool {
+        [&self.overflow_left, &self.overflow_center, &self.overflow_right]
+            .iter()
+            .any(|s| s.elements().any(|e| matches!(e, PopupMappedInternal::Window(_))))
+    }
+
+    /// Whether nothing on this panel is waiting for the event loop to come
+    /// round on its own. The only iced elements which defer an update are those
+    /// of the overflow, so `has_overflow` covers them too.
+    pub(crate) fn is_settled(&self) -> bool {
+        !self.config.autohide_enabled()
+            && self.pending_dimensions.is_none()
+            && !self.needs_layout
+            && self.space_event.get().is_none()
+            && !(self.is_dirty && self.has_frame)
+            && !self.has_overflow()
+    }
+
     pub fn handle_focus(&mut self) {
         let (layer_surface, _) = if let Some(layer_surface) = self.layer.as_ref() {
             (layer_surface, layer_surface.wl_surface())
