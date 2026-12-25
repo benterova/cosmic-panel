@@ -593,12 +593,6 @@ impl SpaceContainer {
         }
     }
 
-    pub fn cleanup(&mut self, compositor_state: &sctk::compositor::CompositorState) {
-        for space in &mut self.space_list {
-            space.cleanup(compositor_state);
-        }
-    }
-
     pub fn dirty_subsurface(
         &mut self,
         compositor_state: &sctk::compositor::CompositorState,
